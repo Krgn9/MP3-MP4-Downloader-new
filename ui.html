@@ -9,7 +9,7 @@
 --font:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;--disp:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--font)}
-button{font:inherit;color:inherit}
+button{font:inherit;color:inherit;user-select:none}
 :focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
 svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 main{max-width:1000px;margin:0 auto;padding:30px 28px 80px}
@@ -27,6 +27,9 @@ h1{font:700 38px/1.06 var(--disp);letter-spacing:-.025em;margin:0 0 10px}
 .seg{display:inline-flex;border:1px solid var(--line2);border-radius:12px;overflow:hidden}
 .seg button{border:0;background:none;padding:7px 12px;cursor:pointer;color:var(--ink2);font-size:13px;font-weight:600}
 .seg button[aria-pressed=true]{background:var(--acc);color:var(--accink)}
+.pick{background:var(--card);border:1px solid var(--acc);border-radius:16px;padding:14px 16px;margin-top:14px}
+.pick p{margin:12px 0 8px;color:var(--ink2);font-size:14px}
+.qs{display:flex;flex-wrap:wrap;gap:8px}
 .jobs{display:flex;flex-direction:column;gap:12px;margin-top:22px}
 .job{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
 .top{display:flex;align-items:center;gap:12px}
@@ -45,7 +48,7 @@ h1{font:700 38px/1.06 var(--disp);letter-spacing:-.025em;margin:0 0 10px}
 <body>
 <main>
   <h1>Λήψεις MP3 / MP4</h1>
-  <p class="sub">Το βίντεο κατεβαίνει στη μέγιστη ποιότητα που έχει στο YouTube. Ο ήχος σε MP3 320 kbps.</p>
+  <p class="sub">Διαλέγεις ποιότητα από όσες έχει το βίντεο, μέχρι τη μέγιστη (4K, 8K). Ο ήχος σε MP3 320 kbps.</p>
   <form class="omni" id="form">
     <input id="text" aria-label="Link ή όνομα τραγουδιού" placeholder="Link YouTube, link Spotify ή όνομα τραγουδιού" autocomplete="off" autofocus>
     <div class="seg" id="seg">
@@ -56,29 +59,57 @@ h1{font:700 38px/1.06 var(--disp);letter-spacing:-.025em;margin:0 0 10px}
   </form>
   <button class="btn" id="folder"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Άνοιγμα φακέλου</button>
   <p id="msg" role="status"></p>
+  <section class="pick" id="pick" aria-label="Επιλογή ποιότητας" hidden></section>
   <div class="jobs" id="list"></div>
 </main>
 <script>
 const $ = id => document.getElementById(id);
 const E = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e };
+const X = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const btn = (cls, label, fn, ...kids) => { const b = E('button', cls, ...kids); b.setAttribute('aria-label', label); b.onclick = () => fn().catch(fail); return b };
 const fail = e => { $('msg').textContent = 'Σφάλμα: ' + e.message };
 let api, fmt = 'mp4', timer, shown;
 
-$('seg').onclick = e => { if (!e.target.dataset.f) return; fmt = e.target.dataset.f; for (const b of $('seg').children) b.setAttribute('aria-pressed', b === e.target) };
+$('seg').onclick = e => { if (!e.target.dataset.f) return; fmt = e.target.dataset.f; for (const b of $('seg').children) b.setAttribute('aria-pressed', b === e.target); closePick() };
+$('text').oninput = closePick;
 $('folder').onclick = () => api.open_folder().catch(fail);
 $('form').onsubmit = async e => {
   e.preventDefault();
   if (!$('text').value.trim()) return;
-  $('go').disabled = true; $('msg').textContent = 'Ψάχνω…';
+  const f = fmt, text = $('text').value;
+  closePick(); $('go').disabled = true; $('msg').textContent = f === 'mp4' ? 'Ελέγχω τι ποιότητες υπάρχουν…' : 'Ψάχνω…';
   try {
-    const n = await api.add($('text').value, fmt);
-    $('msg').textContent = n === 1 ? 'Μπήκε στη σειρά.' : n ? `Μπήκαν ${n} στη σειρά.` : 'Δεν βρέθηκε τίποτα.';
-    if (n) $('text').value = '';
-    await load();
+    const r = await api.check(text, f);
+    if (!r.items.length) $('msg').textContent = 'Δεν βρέθηκε τίποτα.';
+    else if (f === 'mp3') await add(r.items, f, null);
+    else if (fmt === f && $('text').value === text) choose(r);
+    else $('msg').textContent = '';
   } catch (er) { fail(er) }
   $('go').disabled = false;
 };
+async function add(items, f, res) {
+  await api.add(items, f, res);
+  closePick(); $('text').value = '';
+  $('msg').textContent = items.length === 1 ? 'Μπήκε στη σειρά.' : `Μπήκαν ${items.length} στη σειρά.`;
+  await load();
+}
+function closePick() { $('pick').hidden = true }
+function choose({ items, qualities }) {
+  const many = items.length > 1;
+  const qs = many ? [{ res: null, label: 'Μέγιστη' }, ...[2160, 1440, 1080, 720, 480].map(r => ({ res: r, label: `έως ${r}p` }))]
+    : qualities.length ? qualities.map((q, i) => i ? q : { ...q, label: q.label + ' (μέγιστη)' }) : [{ res: null, label: 'Μέγιστη' }];
+  const im = E('div', 'im');
+  if (!many) im.style.backgroundImage = `url("https://i.ytimg.com/vi/${items[0].id}/mqdefault.jpg")`;
+  const x = btn('ib', 'Ακύρωση', async () => { closePick(); $('msg').textContent = ''; $('text').focus() }); x.innerHTML = X;
+  const top = E('div', 'top', E('div', 'tt', E('div', 't', many ? `${items.length} βίντεο` : items[0].title)), x);
+  if (!many) top.prepend(im);
+  const row = E('div', 'qs', ...qs.map((q, i) => btn(i ? 'btn' : 'btn pri', 'Κατέβασε ' + q.label, async () => {
+    for (const b of row.children) b.disabled = true;
+    try { await add(items, 'mp4', q.res) } finally { for (const b of row.children) b.disabled = false }
+  }, q.label)));
+  $('pick').replaceChildren(top, E('p', '', many ? 'Ποιότητα για όλα. Όποιο δεν την έχει, κατεβαίνει στην αμέσως χαμηλότερη.' : 'Διάλεξε ποιότητα για να ξεκινήσει η λήψη:'), row);
+  $('pick').hidden = false; $('msg').textContent = ''; row.firstChild.focus();
+}
 async function remove(d) {
   if (!confirm(`Να βγει το «${d.title}» από τη λίστα;`)) return;
   const file = !!d.file && confirm('Να σβηστεί και το αρχείο από τον υπολογιστή; (Άκυρο = μένει το αρχείο)');
@@ -88,7 +119,7 @@ function row(d) {
   const p = Math.round((d.progress || 0) * 100), im = E('div', 'im'), bar = E('i');
   if (d.video_id) im.style.backgroundImage = `url("https://i.ytimg.com/vi/${d.video_id}/mqdefault.jpg")`;
   bar.style.width = p + '%';
-  const x = btn('ib', 'Αφαίρεση: ' + d.title, () => remove(d)); x.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  const x = btn('ib', 'Αφαίρεση: ' + d.title, () => remove(d)); x.innerHTML = X;
   const top = E('div', 'top', im, E('div', 'tt', E('div', 't', d.title), E('span', 'badge', d.fmt.toUpperCase() + (d.height ? ` ${d.height}p` : ''))), E('b', '', p + '%'));
   if (d.state === 'done') top.append(btn('btn pri', 'Παίξε: ' + d.title, () => api.play(d.id), d.fmt === 'mp3' ? '▶ Άκου' : '▶ Δες'));
   top.append(x);

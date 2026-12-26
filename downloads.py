@@ -31,8 +31,8 @@ def items():
     return sorted(list(DL.values()), key=lambda d: -d["created"])
 
 
-def add(item, fmt):
-    d = {"id": uuid.uuid4().hex[:10], "video_id": item.get("id"), "query": item.get("query"), "fmt": fmt, "title": item["title"],
+def add(item, fmt, res=None):
+    d = {"id": uuid.uuid4().hex[:10], "video_id": item.get("id"), "query": item.get("query"), "fmt": fmt, "res": res, "title": item["title"],
          "state": "queued", "progress": 0.0, "file": None, "error": None, "created": time.time()}
     DL[d["id"]] = d
     _q.put(d["id"])
@@ -45,12 +45,13 @@ def delete(did, delete_file=False):
     _save()
 
 
-def options(fmt):
+def options(fmt, res=None):
+    """res: the chosen resolution, None for the highest. A video that lacks it gives the closest lower one."""
     if fmt == "mp3":
         return dict(format="bestaudio/best", writethumbnail=True,
                     postprocessors=[{"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "320"},
                                     {"key": "FFmpegMetadata"}, {"key": "EmbedThumbnail"}])
-    return dict(format="bv*+ba/b", format_sort=["res", "fps", "ext:mp4:m4a"], merge_output_format="mp4")  # no height cap: 4K, 8K
+    return dict(format="bv*+ba/b", format_sort=[f"res:{res}" if res else "res", "fps", "ext:mp4:m4a"], merge_output_format="mp4")
 
 
 def _run(d):
@@ -69,12 +70,13 @@ def _run(d):
             d["progress"] = round(min(0.99, x.get("downloaded_bytes", 0) / tot), 3)
 
     DL_DIR.mkdir(exist_ok=True)
-    with sources.ydl(outtmpl=str(DL_DIR / "%(title).120B [%(id)s].%(ext)s"), progress_hooks=[hook], overwrites=True,
-                     retries=5, fragment_retries=5, **options(d["fmt"])) as y:
+    size = " %(resolution)s" if d["fmt"] == "mp4" else ""  # two qualities of one video must not overwrite each other
+    with sources.ydl(outtmpl=str(DL_DIR / f"%(title).120B [%(id)s]{size}.%(ext)s"), progress_hooks=[hook], overwrites=True,
+                     retries=5, fragment_retries=5, **options(d["fmt"], d.get("res"))) as y:
         info = y.extract_info(f"https://www.youtube.com/watch?v={d['video_id']}", download=True)
     d["title"] = info.get("title") or d["title"]
     d["file"] = Path(info["requested_downloads"][0]["filepath"]).name
-    d["height"] = info.get("height") if d["fmt"] == "mp4" else None
+    d["height"] = min(info.get("width") or 0, info.get("height") or 0) if d["fmt"] == "mp4" else None
 
 
 def _worker():

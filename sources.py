@@ -110,6 +110,27 @@ def find_clip(query):
     return next((c for c in ranked[:6] if available(c["id"])), None)
 
 
+def check(item):
+    """The video an item stands for, with the resolutions it really has, highest first: [{res, label}]."""
+    if not item.get("id"):
+        c = find_clip(item["query"])
+        if not c:
+            raise ValueError("Δεν βρέθηκε στο YouTube.")
+        item = {"id": c["id"], "title": c["title"]}
+    with ydl(skip_download=True) as y:
+        i = y.extract_info(f"https://www.youtube.com/watch?v={item['id']}", download=False)
+    return {"id": item["id"], "title": i.get("title") or item["title"]}, qualities(i.get("formats") or [])
+
+
+def qualities(formats):
+    best = {}
+    for f in formats:
+        if f.get("vcodec") not in (None, "none") and f.get("width") and f.get("height"):
+            res = min(f["width"], f["height"])  # a vertical 1080x1920 video is 1080p, the same way yt-dlp counts it
+            best[res] = max(best.get(res, 0), round(f.get("fps") or 0))
+    return [{"res": r, "label": f"{r}p" + (f" {fps}fps" if fps > 30 else "")} for r, fps in sorted(best.items(), reverse=True)]
+
+
 def split_artist_title(s):
     s = html.unescape(s or "")
     for sep in (" - ", " – ", " — ", " | "):

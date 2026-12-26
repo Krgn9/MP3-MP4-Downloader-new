@@ -20,6 +20,11 @@ try:
 except ValueError:
     pass
 
+v = {"vcodec": "av01", "fps": 60}
+assert sources.qualities([{"vcodec": "none", "width": 1, "height": 1}, {**v, "width": 1920, "height": 1080, "fps": 30}, {**v, "width": 1080, "height": 1920},
+                          {**v, "width": 640, "height": 360, "fps": 25}]) == [{"res": 1080, "label": "1080p 60fps"}, {"res": 360, "label": "360p"}]
+assert downloads.options("mp4")["format_sort"][0] == "res" and downloads.options("mp4", 720)["format_sort"][0] == "res:720"
+
 clip = {"title": "Dua Lipa - Houdini (Official Music Video)", "channel": "Dua Lipa", "duration": 190}
 cover = {"title": "Houdini - Dua Lipa (Cover)", "channel": "Someone", "duration": 190}
 assert sources.score(clip, "Dua Lipa", "Houdini") > sources.score(cover, "Dua Lipa", "Houdini")
