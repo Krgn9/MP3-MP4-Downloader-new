@@ -1,0 +1,9 @@
+The packaged app contains these separate programs and libraries, unmodified:
+
+FFmpeg 9.1 full build by gyan.dev - GPL v3 (text: licenses\FFmpeg-LICENSE.txt)
+  source: https://github.com/FFmpeg/FFmpeg - builds: https://www.gyan.dev/ffmpeg/builds/
+Node.js - MIT and others: https://github.com/nodejs/node/blob/main/LICENSE
+yt-dlp - Unlicense: https://github.com/yt-dlp/yt-dlp
+mutagen - GPL v2 or later: https://github.com/quodlibet/mutagen
+pywebview - BSD 3-Clause: https://github.com/r0x0r/pywebview
+Python - PSF License: https://docs.python.org/3/license.html

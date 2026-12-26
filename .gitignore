@@ -1,0 +1,8 @@
+.venv/
+bin/
+build/
+dist/
+*.spec
+__pycache__/
+/data/
+/Λήψεις/

@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="el" translate="no">
+<head>
+<meta charset="utf-8">
+<title>MP3 MP4 Downloader</title>
+<style>
+:root{--bg:#09090d;--bg2:#101017;--card:#14141d;--card2:#1a1a25;--line:#242433;--line2:#33334a;--ink:#f3f0ea;--ink2:#bcb8c9;--ink3:#8f8ba0;
+--acc:#9b87ff;--acc2:#c3b6ff;--accink:#110a2b;--good:#3ddc97;--bad:#ff5d6c;
+--font:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;--disp:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--font)}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+main{max-width:1000px;margin:0 auto;padding:30px 28px 80px}
+h1{font:700 38px/1.06 var(--disp);letter-spacing:-.025em;margin:0 0 10px}
+.sub{color:var(--ink2);margin:0}
+.omni{margin:22px 0 12px;display:flex;gap:10px;background:var(--card);border:1px solid var(--line2);border-radius:20px;padding:8px}
+.omni:focus-within{border-color:var(--acc)}
+.omni input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--ink);font:500 16px var(--font);padding:12px 14px}
+.omni input::placeholder{color:var(--ink3)}
+.btn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line2);background:var(--card2);border-radius:12px;padding:9px 15px;font-weight:600;font-size:14px;cursor:pointer;white-space:nowrap}
+.btn:hover,.ib:hover{border-color:var(--acc)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--accink)}.btn.pri:hover{background:var(--acc2)}
+.btn:disabled{opacity:.5;cursor:default}
+.ib{border:1px solid var(--line2);background:var(--card);border-radius:10px;width:36px;height:36px;display:grid;place-items:center;cursor:pointer;color:var(--ink2)}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:12px;overflow:hidden}
+.seg button{border:0;background:none;padding:7px 12px;cursor:pointer;color:var(--ink2);font-size:13px;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--acc);color:var(--accink)}
+.jobs{display:flex;flex-direction:column;gap:12px;margin-top:22px}
+.job{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+.top{display:flex;align-items:center;gap:12px}
+.im{width:64px;aspect-ratio:16/9;border-radius:8px;background:#000 center/cover}
+.tt{flex:1;min-width:0}.t{font-weight:600;overflow-wrap:anywhere}
+.badge{font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:99px;border:1px solid var(--line2);color:var(--ink2)}
+.prog{height:6px;border-radius:99px;background:var(--bg2);overflow:hidden;margin:10px 0 8px}
+.prog i{display:block;height:100%;background:var(--acc)}
+.done .prog i{background:var(--good)}.error .prog i{background:var(--bad)}
+.st{font-size:13px;color:var(--ink2);overflow-wrap:anywhere}.error .st{color:var(--bad)}
+.empty{border:1px dashed var(--line2);border-radius:18px;padding:34px;text-align:center;color:var(--ink3)}
+#msg{min-height:24px;margin:10px 0 0;color:var(--acc2);font-size:14px}
+@media(max-width:760px){.omni{flex-wrap:wrap}.omni input{flex-basis:100%}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Λήψεις MP3 / MP4</h1>
+  <p class="sub">Το βίντεο κατεβαίνει στη μέγιστη ποιότητα που έχει στο YouTube. Ο ήχος σε MP3 320 kbps.</p>
+  <form class="omni" id="form">
+    <input id="text" aria-label="Link ή όνομα τραγουδιού" placeholder="Link YouTube, link Spotify ή όνομα τραγουδιού" autocomplete="off" autofocus>
+    <div class="seg" id="seg">
+      <button type="button" data-f="mp4" aria-pressed="true">MP4 βίντεο</button>
+      <button type="button" data-f="mp3" aria-pressed="false">MP3 ήχος</button>
+    </div>
+    <button class="btn pri" id="go" type="submit" disabled>Κατέβασε</button>
+  </form>
+  <button class="btn" id="folder"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Άνοιγμα φακέλου</button>
+  <p id="msg" role="status"></p>
+  <div class="jobs" id="list"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const E = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e };
+const btn = (cls, label, fn, ...kids) => { const b = E('button', cls, ...kids); b.setAttribute('aria-label', label); b.onclick = () => fn().catch(fail); return b };
+const fail = e => { $('msg').textContent = 'Σφάλμα: ' + e.message };
+let api, fmt = 'mp4', timer, shown;
+
+$('seg').onclick = e => { if (!e.target.dataset.f) return; fmt = e.target.dataset.f; for (const b of $('seg').children) b.setAttribute('aria-pressed', b === e.target) };
+$('folder').onclick = () => api.open_folder().catch(fail);
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  if (!$('text').value.trim()) return;
+  $('go').disabled = true; $('msg').textContent = 'Ψάχνω…';
+  try {
+    const n = await api.add($('text').value, fmt);
+    $('msg').textContent = n === 1 ? 'Μπήκε στη σειρά.' : n ? `Μπήκαν ${n} στη σειρά.` : 'Δεν βρέθηκε τίποτα.';
+    if (n) $('text').value = '';
+    await load();
+  } catch (er) { fail(er) }
+  $('go').disabled = false;
+};
+async function remove(d) {
+  if (!confirm(`Να βγει το «${d.title}» από τη λίστα;`)) return;
+  const file = !!d.file && confirm('Να σβηστεί και το αρχείο από τον υπολογιστή; (Άκυρο = μένει το αρχείο)');
+  await api.delete(d.id, file); await load();
+}
+function row(d) {
+  const p = Math.round((d.progress || 0) * 100), im = E('div', 'im'), bar = E('i');
+  if (d.video_id) im.style.backgroundImage = `url("https://i.ytimg.com/vi/${d.video_id}/mqdefault.jpg")`;
+  bar.style.width = p + '%';
+  const x = btn('ib', 'Αφαίρεση: ' + d.title, () => remove(d)); x.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  const top = E('div', 'top', im, E('div', 'tt', E('div', 't', d.title), E('span', 'badge', d.fmt.toUpperCase() + (d.height ? ` ${d.height}p` : ''))), E('b', '', p + '%'));
+  if (d.state === 'done') top.append(btn('btn pri', 'Παίξε: ' + d.title, () => api.play(d.id), d.fmt === 'mp3' ? '▶ Άκου' : '▶ Δες'));
+  top.append(x);
+  const st = { queued: 'Στη σειρά…', running: p ? 'Κατεβαίνει…' : 'Ετοιμάζεται…', error: 'Σφάλμα: ' + d.error, done: 'Έτοιμο: ' + d.file }[d.state];
+  return E('div', 'job ' + d.state, top, E('div', 'prog', bar), E('div', 'st', st));
+}
+async function load() {
+  clearTimeout(timer);
+  const ds = await api.items(), now = JSON.stringify(ds);
+  if (now !== shown) { shown = now; $('list').replaceChildren(...(ds.length ? ds.map(row) : [E('div', 'empty', 'Δεν έχεις κατεβάσει τίποτα ακόμα.')])) }
+  if (ds.some(d => d.state === 'queued' || d.state === 'running')) timer = setTimeout(() => load().catch(fail), 1000);
+}
+addEventListener('pywebviewready', () => { api = pywebview.api; $('go').disabled = false; load().catch(fail) });
+</script>
+</body>
+</html>
