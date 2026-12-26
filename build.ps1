@@ -3,7 +3,7 @@
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 foreach ($f in 'bin\ffmpeg.exe', 'bin\node.exe') { if (-not (Test-Path $f)) { throw "Missing $f" } }
-function Invoke-Step { $exe, $rest = $args; & $exe @rest; if ($LASTEXITCODE) { throw "$exe failed" } }
+function Invoke-Step { $exe = $args[0]; $rest = @($args | Select-Object -Skip 1); & $exe @rest; if ($LASTEXITCODE) { throw "$exe failed" } }
 if (-not (Test-Path .venv)) { Invoke-Step uv venv --python 3.12 .venv }
 Invoke-Step uv pip install -q --python .venv\Scripts\python.exe -U -r requirements.txt
 Invoke-Step .venv\Scripts\python.exe test_app.py
