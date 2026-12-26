@@ -46,4 +46,9 @@ with tempfile.TemporaryDirectory() as t:  # the list survives a restart, an unfi
     downloads.DL[did]["file"] = "a.mp4"
     downloads.delete(did, True)
     assert not f.exists() and not downloads.items()
+    names = [f"a [{vid}] 1920x1080.mp4", f"a [{vid}].mp3", f"a [{vid}] 1x1.f401.mp4.part", f"a [{vid}] 1x1.f401.mp4", f"a [{vid}].webm.part", "b [other].part"]
+    for n in names:
+        (downloads.DL_DIR / n).touch()
+    downloads.clean(vid)
+    assert {p.name for p in downloads.DL_DIR.iterdir()} == {names[0], names[1], names[5]}
 print("ok")

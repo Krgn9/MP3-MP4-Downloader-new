@@ -79,6 +79,13 @@ def _run(d):
     d["height"] = min(info.get("width") or 0, info.get("height") or 0) if d["fmt"] == "mp4" else None
 
 
+def clean(vid):
+    """Half files of a cancelled download: "... [id] 1920x1080.f401.mp4.part". Finished files stay."""
+    for pat in (f"*[[]{vid}[]]*.part*", f"*[[]{vid}[]]*.f[0-9]*"):
+        for p in DL_DIR.glob(pat):
+            p.unlink(missing_ok=True)
+
+
 def _worker():
     while True:
         d = DL.get(_q.get())
@@ -90,6 +97,8 @@ def _worker():
             d["state"], d["progress"] = "done", 1.0
         except Exception as e:
             d["state"], d["error"] = "error", str(e)[:300]
+            if d["id"] not in DL and d["video_id"]:
+                clean(d["video_id"])
         _save()
 
 
